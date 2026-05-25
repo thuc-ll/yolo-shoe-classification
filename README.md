@@ -1,8 +1,8 @@
-# Shoe Classification YOLO
+# YOLO Shoe Classification 
 
-Ung dung Flask dung YOLO de nhan dang giay qua anh upload hoac webcam realtime.
+Ứng dụng Flask dùng YOLO để nhận dạng giày qua ảnh upload hoặc webcam realtime.
 
-## Cau truc thu muc
+## Cấu trúc thư mục
 
 ```text
 ├── app.py
@@ -24,39 +24,33 @@ Ung dung Flask dung YOLO de nhan dang giay qua anh upload hoac webcam realtime.
     └── labels/
 ```
 
-## Cai dat
+## Cài đặt
 
 ```bash
 pip install -r requirements.txt
 ```
 
-## Chay web app
+## Chạy web app
 
 ```bash
 python app.py
 ```
 
-Mo trinh duyet tai:
+## Tính năng
 
-```text
-http://127.0.0.1:5000/
-```
+- Upload ảnh để nhận dạng loại giày
+- Webcam realtime với YOLO
+- Hiển thị nhãn dự đoán, confidence và bounding box
+- Lưu ảnh upload vào `static/uploads/`
+- Lưu ảnh ket qua vào `static/results/`
 
-## Tinh nang
-
-- Upload anh de nhan dang loai giay
-- Webcam realtime voi YOLO
-- Hien thi nhan du doan, confidence va bounding box
-- Luu anh upload vao `static/uploads/`
-- Luu anh ket qua vao `static/results/`
-
-## Train lai model
+## Train lại model
 
 ```bash
 python train.py --epochs 50 --imgsz 640 --batch 8
 ```
 
-Sau khi train xong, file best model se duoc copy vao:
+Sau khi train xong, file best model sẽ được copy vào:
 
 ```text
 weights/best.pt
@@ -64,25 +58,9 @@ weights/best.pt
 
 ## Dataset
 
-Dataset theo format YOLO:
+Dataset gồm Dataset hiện có tổng cộng 1,793 ảnh và 1,793 file label tương ứng.
 
-```text
-dataset/
-├── images/
-└── labels/
-```
-
-File label co format:
-
-```text
-class_id x_center y_center width height
-```
-
-Vi du:
-
-```text
-4 0.5 0.5 1.0 1.0
-```
+Phân bố theo class:
 
 ## Classes
 
@@ -95,6 +73,6 @@ Vi du:
 5: soccer_shoes
 ```
 
-## Luu y
+## Lưu ý
 
-Dataset hien tai duoc chuyen tu dataset classification, nen bounding box trong `dataset/labels/` la box phu toan anh. Neu muon bounding box om sat doi giay, can annotate lai bang LabelImg, CVAT hoac Roboflow roi train lai model.
+Dataset hiện tại được chuyển từ dataset classification, nên bounding box trong `dataset/labels/` là box phụ toàn ảnh. Nếu muốn bounding box ôm sát vật thể, cần annotate lại bằng Roboflow rồi train lại model.
