@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>YOLO Shoe Detection</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+  <header>
+    <div class="wrap topbar">
+      <h1>YOLO Shoe Detection</h1>
+      <div class="model">Model: {{ model_path }}</div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="tabs" role="tablist">
+      <button class="tab active" data-tab="upload" type="button">Upload</button>
+      <button class="tab" data-tab="webcam" type="button">Webcam</button>
+    </div>
+
+    <section id="upload" class="panel active">
+      <div class="grid">
+        <div>
+          <form id="upload-form" class="field">
+            <label for="image-input">Choose an image</label>
+            <input id="image-input" name="image" type="file" accept="image/*">
+            <button id="predict-button" type="submit">Predict</button>
+          </form>
+          <div id="upload-result" class="result">
+            <div class="muted">No image predicted yet.</div>
+          </div>
+        </div>
+        <div class="preview" id="upload-preview">
+          <div class="empty">Image preview appears here</div>
+        </div>
+      </div>
+    </section>
+
+    <section id="webcam" class="panel">
+      <div class="camera-actions">
+        <button id="start-camera" type="button">Start Camera</button>
+        <button id="stop-camera" class="secondary" type="button">Stop Camera</button>
+      </div>
+      <div class="camera" id="camera-box">
+        <div class="empty">Start the camera to run YOLO in real time</div>
+      </div>
+      <canvas id="camera-canvas" hidden></canvas>
+    </section>
+  </main>
+
+  <script>
+    const tabs = document.querySelectorAll(".tab");
+    const panels = document.querySelectorAll(".panel");
+    const uploadForm = document.getElementById("upload-form");
+    const imageInput = document.getElementById("image-input");
+    const predictButton = document.getElementById("predict-button");
+    const uploadResult = document.getElementById("upload-result");
+    const uploadPreview = document.getElementById("upload-preview");
+    const cameraBox = document.getElementById("camera-box");
+    const startCamera = document.getElementById("start-camera");
+    const stopCamera = document.getElementById("stop-camera");
+    const cameraCanvas = document.getElementById("camera-canvas");
+    let cameraStream = null;
+    let cameraTimer = null;
+    let cameraBusy = false;
+
+    tabs.forEach((tab) => {
+      tab.addEventListener("click", () => {
+        tabs.forEach((item) => item.classList.remove("active"));
+        panels.forEach((panel) => panel.classList.remove("active"));
+        tab.classList.add("active");
+        document.getElementById(tab.dataset.tab).classList.add("active");
+      });
+    });
+
+    function renderResult(target, result) {
+      const label = result.predicted_class_display || result.predicted_class;
+      const confidence = (Number(result.confidence || 0) * 100).toFixed(1);
+      const rows = (result.top_predictions || []).map((item) => {
+        const percent = (Number(item.confidence || 0) * 100).toFixed(1);
+        return `
+          <div class="bar-row">
+            <div>${item.class_display || item.class}</div>
+            <div class="bar"><div class="fill" style="width: ${percent}%"></div></div>
+            <div>${percent}%</div>
+          </div>
+        `;
+      }).join("");
+
+      target.innerHTML = `
+        <div class="big-result">${label}</div>
+        <div class="muted">Confidence: ${confidence}% | Mode: ${result.mode}</div>
+        <div class="bars">${rows}</div>
+      `;
+    }
+
+    imageInput.addEventListener("change", () => {
+      const file = imageInput.files[0];
+      uploadResult.innerHTML = '<div class="muted">Image selected. Click Predict.</div>';
+      uploadPreview.innerHTML = file
+        ? `<img src="${URL.createObjectURL(file)}" alt="Selected image">`
+        : '<div class="empty">Image preview appears here</div>';
+    });
+
+    uploadForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (!imageInput.files.length) {
+        uploadResult.innerHTML = '<div class="muted">Choose an image first.</div>';
+        return;
+      }
+
+      predictButton.disabled = true;
+      predictButton.textContent = "Predicting...";
+      try {
+        const response = await fetch("/api/predict", {
+          method: "POST",
+          body: new FormData(uploadForm),
+        });
+        const result = await response.json();
+        if (!response.ok) {
+          throw new Error(result.error || "Prediction failed.");
+        }
+        uploadPreview.innerHTML = `<img src="${result.image}" alt="YOLO result">`;
+        renderResult(uploadResult, result);
+      } catch (error) {
+        uploadResult.innerHTML = `<div class="muted">${error.message}</div>`;
+      } finally {
+        predictButton.disabled = false;
+        predictButton.textContent = "Predict";
+      }
+    });
+
+    async function predictCameraFrame() {
+      const video = document.getElementById("camera-video");
+      if (!video || cameraBusy || video.readyState < 2) {
+        return;
+      }
+
+      cameraBusy = true;
+      try {
+        const width = video.videoWidth || 640;
+        const height = video.videoHeight || 360;
+        cameraCanvas.width = width;
+        cameraCanvas.height = height;
+        cameraCanvas.getContext("2d").drawImage(video, 0, 0, width, height);
+
+        const blob = await new Promise((resolve) => cameraCanvas.toBlob(resolve, "image/jpeg", 0.85));
+        const formData = new FormData();
+        formData.append("image", blob, "frame.jpg");
+
+        const response = await fetch("/api/detect_frame", {
+          method: "POST",
+          body: formData,
+        });
+        const result = await response.json();
+        if (!response.ok) {
+          throw new Error(result.error || "Camera prediction failed.");
+        }
+
+        const frame = document.getElementById("camera-frame");
+        const label = document.getElementById("camera-label");
+        const sub = document.getElementById("camera-sub");
+        frame.src = result.image;
+        frame.hidden = false;
+        label.textContent = `${result.predicted_class_display || result.predicted_class} ${(result.confidence * 100).toFixed(1)}%`;
+        sub.textContent = `Mode: ${result.mode}`;
+      } catch (error) {
+        const sub = document.getElementById("camera-sub");
+        if (sub) {
+          sub.textContent = error.message;
+        }
+      } finally {
+        cameraBusy = false;
+      }
+    }
+
+    function stopCameraStream() {
+      if (cameraTimer) {
+        clearInterval(cameraTimer);
+        cameraTimer = null;
+      }
+      if (cameraStream) {
+        cameraStream.getTracks().forEach((track) => track.stop());
+        cameraStream = null;
+      }
+    }
+
+    startCamera.addEventListener("click", async () => {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        cameraBox.innerHTML = '<div class="empty">This browser does not support webcam access.</div>';
+        return;
+      }
+
+      stopCameraStream();
+      try {
+        cameraStream = await navigator.mediaDevices.getUserMedia({
+          video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false,
+        });
+
+        cameraBox.innerHTML = `
+          <div class="camera-stage">
+            <video id="camera-video" autoplay muted playsinline hidden></video>
+            <img id="camera-frame" alt="YOLO webcam result" hidden>
+            <div class="camera-overlay">
+              <div id="camera-label" class="camera-label">Starting YOLO...</div>
+              <div id="camera-sub" class="camera-sub">Waiting for frame</div>
+            </div>
+          </div>
+        `;
+
+        const video = document.getElementById("camera-video");
+        video.srcObject = cameraStream;
+        await video.play();
+        cameraTimer = setInterval(predictCameraFrame, 700);
+        predictCameraFrame();
+      } catch (error) {
+        cameraBox.innerHTML = `<div class="empty">Camera error: ${error.message}</div>`;
+      }
+    });
+
+    stopCamera.addEventListener("click", () => {
+      stopCameraStream();
+      cameraBox.innerHTML = '<div class="empty">Camera stopped</div>';
+    });
+  </script>
+</body>
+</html>

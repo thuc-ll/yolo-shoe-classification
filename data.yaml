@@ -1,0 +1,11 @@
+path: dataset
+train: images
+val: images
+
+names:
+  0: boots
+  1: flip_flops
+  2: loafers
+  3: sandals
+  4: sneakers
+  5: soccer_shoes
