@@ -1,4 +1,4 @@
-# YOLO Shoe Classification 
+# YOLO Shoe Classification (In-progress)
 
 Ứng dụng Flask dùng YOLO để nhận dạng giày qua ảnh upload hoặc webcam realtime.
 
@@ -75,4 +75,4 @@ Phân bố theo class:
 
 ## Lưu ý
 
-Dataset hiện tại được chuyển từ dataset classification, nên bounding box trong `dataset/labels/` là box phụ toàn ảnh. Nếu muốn bounding box ôm sát vật thể, cần annotate lại bằng Roboflow rồi train lại model.
+Dataset hiện tại đang được annotate lại bằng Roboflow rồi train lại model để đem lại độ chính xác cao hơn.
